@@ -3,10 +3,11 @@ from pathlib import Path
 
 from src.data_loader import carregar_dataset, extrair_amostras
 from src.prompt_builder import montar_prompt
-from src.generator import gerar_serie_com_retentativas
+from src.generator import gerar_serie_com_retentativas, salvar_arquivo_ts
 
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+# Raiz do projeto
+BASE_DIR = Path(__file__).resolve().parent
 gunpoint_dataset = BASE_DIR / "data" / "gunpoint" / "GunPoint_TRAIN.ts"
 
 
@@ -35,9 +36,6 @@ if __name__ == "__main__":
         comprimento=COMPRIMENTO,
     )
 
-    # print(f"few-shot série aleatória:\n{amostras['1']['random']}")
-    # print(f"few-shot média das séries:\n{amostras['1']['mean']}")
-    # print(f"few-shot mediana das séries:\n{amostras['1']['median']}")
     print(f"few-shot DBA:\n{amostras['1']['dba']}")
 
     # Geração com repeat-loop de até 3 tentativas
