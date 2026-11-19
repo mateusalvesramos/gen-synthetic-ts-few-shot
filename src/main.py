@@ -3,6 +3,7 @@ import ollama
 from tslearn.barycenters import dtw_barycenter_averaging
 from aeon.datasets import load_from_ts_file
 
+import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -46,7 +47,7 @@ Class distribution: {info_dataset["class_distribution"]}
 Length: {comprimento}
 
 Few-shot examples:
-{linha_exemplo}:
+{linha_exemplo}
 
 Instruction: Generate ONE new, diverse synthetic time series for class "{classe_alvo}" following the behavior described above.
 Return ONLY a single line with exactly {comprimento} comma-separated values ending with ":{classe_alvo}". Do not write any explanation or header."""
@@ -74,12 +75,26 @@ def chamar_ollama(
         ],
         options={
             "temperature": temperatura,
-            "num_ctx": 2048,
-            "num_predict": 1024,
+            "num_ctx": 4096, # Janela de contexto (entrada + saída)
+            "num_predict": 2048, # Limite de geracão de tokens (saída)
             # "stop": ["\n"],
         },
     )
     return resposta["message"]["content"].strip()
+
+def validar_resposta(texto_resposta: str, comprimento: int, classe_alvo: str):
+
+    primeira_linha = texto_resposta.strip().splitlines()[0] if texto_resposta.strip() else ""
+    parte_numerica = primeira_linha.split(":")[0]
+
+    # Captura inteiros e decimais (positivos ou negativos)
+    numeros = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", parte_numerica)
+
+    if len(numeros) != comprimento:
+        return None
+
+    valores = np.round([float(n) for n in numeros], 4)
+    return ",".join(f"{v:.4f}" for v in valores) + f":{classe_alvo}"
 
 if __name__ == "__main__":
 
@@ -109,4 +124,5 @@ if __name__ == "__main__":
 
     print(f"few-shot DBA:\n{amostras["1"]["dba"]}")
     resposta = chamar_ollama(prompt, classe_alvo="1", modelo="gemma3:4b", temperatura=0.7)
-    print(resposta)
+    resposta_validada = validar_resposta(resposta, 150, "1")
+    print(resposta_validada)
