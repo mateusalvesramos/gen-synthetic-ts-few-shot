@@ -24,7 +24,7 @@ def extrair_amostras(X, y, seed=42):
 
         amostras[classe] = {
             "random" : X_classe[rng.integers(len(X_classe))],
-            "average": np.mean(X_classe, axis=0),
+            "mean": np.mean(X_classe, axis=0),
             "median" : np.median(X_classe, axis=0),
             # DBA espera shape (N, L, 1), por isso adicionamos e removemos a última dimensão
             "dba"    : dtw_barycenter_averaging(X_classe[:, :, np.newaxis])[:, 0],

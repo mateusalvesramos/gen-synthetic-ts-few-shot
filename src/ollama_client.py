@@ -9,6 +9,7 @@ def chamar_ollama(
 ) -> str:
 
     num_predict = comprimento * 10
+    num_ctx = max(4096, num_predict * 2 + 512)
 
     resposta = ollama.chat(
         model=modelo,
@@ -28,7 +29,7 @@ def chamar_ollama(
         ],
         options={
             # "temperature": temperatura,
-            "num_ctx": 4096,        # Janela de contexto total (entrada + saída)
+            "num_ctx": num_ctx,        # Janela de contexto total (entrada + saída)
             "num_predict": num_predict,  # Qntde tokens saída
             # "stop": ["\n"],
         },

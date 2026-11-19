@@ -30,6 +30,7 @@ if __name__ == "__main__":
     amostras = extrair_amostras(X_train_GunPoint, y_train_GunPoint)
 
     # Etapa 2: Gera a descrição comportamental automática das classes
+    # Usar median ou DBA, visto que random não é representativo e mean pode ser distorcido por outliers
     descricoes_classes = gerar_descricoes_dataset(amostras, estrategia="dba")
     print(f"[Describer] Descrição comportamental gerada para a classe {CLASSE_ALVO}:")
     print(f"  {descricoes_classes[CLASSE_ALVO]}\n")
