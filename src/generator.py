@@ -1,4 +1,5 @@
 import re
+import time
 import numpy as np
 from pathlib import Path
 from src.ollama_client import chamar_ollama
@@ -31,6 +32,8 @@ def gerar_serie_com_retentativas(
     for tentativa in range(1, max_tentativas + 1):
         print(f"  -> Tentativa {tentativa}/{max_tentativas} para a classe {classe_alvo}...")
 
+        inicio = time.perf_counter()
+
         texto_bruto = chamar_ollama(
             prompt=prompt,
             classe_alvo=classe_alvo,
@@ -39,13 +42,24 @@ def gerar_serie_com_retentativas(
             temperatura=temperatura,
         )
 
+        tempo_gasto = time.perf_counter() - inicio
+
         serie_validada = validar_resposta(texto_bruto, comprimento, classe_alvo)
 
         if serie_validada is not None:
-            print(f"  [OK] Série válida obtida na tentativa {tentativa}!")
+            print(f"  [OK] Série válida obtida na tentativa {tentativa}! (Tempo: {tempo_gasto:.2f}s)")
             return serie_validada, tentativa
 
-        print(f"  [Aviso] Tentativa {tentativa} gerou formato/comprimento inválido.")
+        # Diagnóstico detalhado em caso de erro
+        primeira_linha = texto_bruto.strip().splitlines()[0] if texto_bruto.strip() else ""
+        numeros_encontrados = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", primeira_linha.split(":")[0])
+
+        print(f"\n  [Aviso] Tentativa {tentativa} gerou formato/comprimento inválido! (Tempo: {tempo_gasto:.2f}s)")
+        print(f"  -> Quantidade de números encontrados: {len(numeros_encontrados)} (esperado: {comprimento})")
+        print("  -> Resposta bruta do modelo:")
+        print("  " + "-" * 50)
+        print(f"  {texto_bruto}")
+        print("  " + "-" * 50 + "\n")
 
     print(f"  [Falha] Não foi possível gerar série válida após {max_tentativas} tentativas.")
     return None, max_tentativas

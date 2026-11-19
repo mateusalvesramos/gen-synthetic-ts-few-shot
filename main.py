@@ -2,6 +2,7 @@ import numpy as np
 from pathlib import Path
 
 from src.data_loader import carregar_dataset, extrair_amostras
+from src.describer import gerar_descricoes_dataset
 from src.prompt_builder import montar_prompt
 from src.generator import gerar_serie_com_retentativas, salvar_arquivo_ts
 
@@ -15,7 +16,7 @@ if __name__ == "__main__":
 
     COMPRIMENTO = 150
     CLASSE_ALVO = "1"
-    MODELO = "gemma3:4b"
+    MODELO = "qwen3.5:4b"
 
     X_train_GunPoint, y_train_GunPoint = carregar_dataset(str(gunpoint_dataset))
 
@@ -24,21 +25,31 @@ if __name__ == "__main__":
         "num_classes": 2,
         "class_names": "1 (Gun-Draw) and 2 (Point)",
         "class_distribution": "24 class 1, 26 class 2",
-        "classes_description": "1 (Gun-Draw), which represents when the actor actually draws a replica gun, and 2 (Point), which represents when the actor only points at the target with their index finger."
     }
 
     amostras = extrair_amostras(X_train_GunPoint, y_train_GunPoint)
+
+    # Etapa 2: Gera a descrição comportamental automática das classes
+    descricoes_classes = gerar_descricoes_dataset(amostras, estrategia="dba")
+    print(f"[Describer] Descrição comportamental gerada para a classe {CLASSE_ALVO}:")
+    print(f"  {descricoes_classes[CLASSE_ALVO]}\n")
+
+    # Etapa 3: Monta o prompt incluindo a descrição comportamental automática
     prompt = montar_prompt(
         amostras=amostras,
         info_dataset=info_gunpoint,
         estrategia="dba",
         classe_alvo=CLASSE_ALVO,
         comprimento=COMPRIMENTO,
+        descricao_comportamental=descricoes_classes[CLASSE_ALVO],
     )
 
-    print(f"few-shot DBA:\n{amostras['1']['dba']}")
+    # print(f"few-shot aleatória:\n{amostras['1']['random']}\n")
+    # print(f"few-shot média:\n{amostras['1']['mean']}\n")
+    # print(f"few-shot mediana:\n{amostras['1']['median']}\n")
+    print(f"few-shot DBA:\n{amostras['1']['dba']}\n")
 
-    # Geração com repeat-loop de até 3 tentativas
+    # Etapa 4: Geração com repeat-loop de até 3 tentativas
     serie_gerada, tentativas = gerar_serie_com_retentativas(
         prompt=prompt,
         classe_alvo=CLASSE_ALVO,
