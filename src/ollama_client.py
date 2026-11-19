@@ -1,6 +1,5 @@
 import ollama
 
-
 def chamar_ollama(
     prompt: str,
     classe_alvo: str,

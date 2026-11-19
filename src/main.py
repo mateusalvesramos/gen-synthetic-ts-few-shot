@@ -1,28 +1,13 @@
-import re
 import numpy as np
 from pathlib import Path
 
 from src.data_loader import carregar_dataset, extrair_amostras
 from src.prompt_builder import montar_prompt
-from src.ollama_client import chamar_ollama
+from src.generator import gerar_serie_com_retentativas
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 gunpoint_dataset = BASE_DIR / "data" / "gunpoint" / "GunPoint_TRAIN.ts"
-
-
-def validar_resposta(texto_resposta: str, comprimento: int, classe_alvo: str):
-    primeira_linha = texto_resposta.strip().splitlines()[0] if texto_resposta.strip() else ""
-    parte_numerica = primeira_linha.split(":")[0]
-
-    # Captura inteiros e decimais (positivos ou negativos)
-    numeros = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", parte_numerica)
-
-    if len(numeros) != comprimento:
-        return None
-
-    valores = np.round([float(n) for n in numeros], 4)
-    return ",".join(f"{v:.4f}" for v in valores) + f":{classe_alvo}"
 
 
 if __name__ == "__main__":
@@ -50,12 +35,18 @@ if __name__ == "__main__":
         comprimento=COMPRIMENTO,
     )
 
+    # print(f"few-shot série aleatória:\n{amostras['1']['random']}")
+    # print(f"few-shot média das séries:\n{amostras['1']['mean']}")
+    # print(f"few-shot mediana das séries:\n{amostras['1']['median']}")
     print(f"few-shot DBA:\n{amostras['1']['dba']}")
-    resposta = chamar_ollama(
+
+    # Geração com repeat-loop de até 3 tentativas
+    serie_gerada, tentativas = gerar_serie_com_retentativas(
         prompt=prompt,
         classe_alvo=CLASSE_ALVO,
         modelo=MODELO,
         comprimento=COMPRIMENTO,
+        max_tentativas=3,
     )
-    resposta_validada = validar_resposta(resposta, COMPRIMENTO, CLASSE_ALVO)
-    print(resposta_validada)
+
+    print(f"\nResultado final: {serie_gerada}")
