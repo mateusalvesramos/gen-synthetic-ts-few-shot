@@ -41,14 +41,11 @@ if __name__ == "__main__":
     MAX_TENTATIVAS = 3
     QTD_SERIES_POR_CLASSE = 2
     MODO_GERACAO = "1:1"  # Opções: "1:1" ou "1:N"
-    TAMANHO_LOTE = 2      # Usado apenas no modo "1:N"
 
     if MODO_GERACAO not in {"1:1", "1:N"}:
         raise ValueError("MODO_GERACAO deve ser '1:1' ou '1:N'.")
-    if TAMANHO_LOTE < 1:
-        raise ValueError("TAMANHO_LOTE deve ser pelo menos 1.")
 
-    sufixo_modo = "1to1" if MODO_GERACAO == "1:1" else f"1toN_batch{TAMANHO_LOTE}"
+    sufixo_modo = "1to1" if MODO_GERACAO == "1:1" else "1toN"
     OUTPUT_TS_PATH = (
         BASE_DIR / "outputs" / "synthetic"
         / f"{NOME_DATASET}_{sufixo_modo}_SYNTHETIC.ts"
@@ -129,54 +126,42 @@ if __name__ == "__main__":
                 if serie_gerada is not None:
                     series_sinteticas.append(serie_gerada)
         else:
-            restantes = qtd_alvo
-            while restantes > 0:
-                quantidade_lote = min(TAMANHO_LOTE, restantes)
-                print(
-                    f"\n[Lote | Classe {classe_alvo} | "
-                    f"Solicitadas: {quantidade_lote}]"
+            print(
+                f"\n[Solicitando {qtd_alvo} séries em uma resposta "
+                f"para a classe {classe_alvo}]"
+            )
+
+            if ESTRATEGIA == "random":
+                amostras_atual = extrair_amostras(
+                    X_train,
+                    y_train,
+                    seed=SEED + total_chamadas,
                 )
+            else:
+                amostras_atual = amostras
 
-                # Com a estratégia random, cada lote recebe um protótipo sorteado.
-                if ESTRATEGIA == "random":
-                    amostras_atual = extrair_amostras(
-                        X_train,
-                        y_train,
-                        seed=SEED + total_chamadas,
-                    )
-                else:
-                    amostras_atual = amostras
-
-                def criar_prompt(quantidade_series: int) -> str:
-                    return montar_prompt(
-                        amostras=amostras_atual,
-                        info_dataset=info_dataset,
-                        estrategia=ESTRATEGIA,
-                        classe_alvo=classe_alvo,
-                        comprimento=comprimento,
-                        descricao_comportamental=descricoes_classes[classe_alvo],
-                        quantidade_series=quantidade_series,
-                    )
-
-                lote_gerado, chamadas = gerar_lote_com_retentativas(
-                    criar_prompt=criar_prompt,
+            def criar_prompt(quantidade_series: int) -> str:
+                return montar_prompt(
+                    amostras=amostras_atual,
+                    info_dataset=info_dataset,
+                    estrategia=ESTRATEGIA,
                     classe_alvo=classe_alvo,
-                    modelo=MODELO,
                     comprimento=comprimento,
-                    quantidade_series=quantidade_lote,
-                    max_tentativas=MAX_TENTATIVAS,
-                    temperatura=TEMPERATURA,
+                    descricao_comportamental=descricoes_classes[classe_alvo],
+                    quantidade_series=quantidade_series,
                 )
-                total_chamadas += chamadas
-                series_sinteticas.extend(lote_gerado)
-                restantes -= len(lote_gerado)
 
-                if not lote_gerado:
-                    print(
-                        f"[Aviso] Nenhuma série válida para a classe {classe_alvo}; "
-                        "interrompendo as tentativas desta classe."
-                    )
-                    break
+            series_classe, chamadas = gerar_lote_com_retentativas(
+                criar_prompt=criar_prompt,
+                classe_alvo=classe_alvo,
+                modelo=MODELO,
+                comprimento=comprimento,
+                quantidade_series=qtd_alvo,
+                max_tentativas=MAX_TENTATIVAS,
+                temperatura=TEMPERATURA,
+            )
+            total_chamadas += chamadas
+            series_sinteticas.extend(series_classe)
 
     tempo_total = time.perf_counter() - inicio_geracao
     series_solicitadas = sum(metas_por_classe.values())
@@ -234,7 +219,7 @@ if __name__ == "__main__":
             "modelo": MODELO,
             "estrategia": ESTRATEGIA,
             "modo_geracao": MODO_GERACAO,
-            "tamanho_lote": TAMANHO_LOTE if MODO_GERACAO == "1:N" else 1,
+            "series_meta_por_classe": json.dumps(metas_por_classe, sort_keys=True),
             "temperatura": TEMPERATURA,
             "seed": SEED,
             "series_solicitadas": series_solicitadas,
