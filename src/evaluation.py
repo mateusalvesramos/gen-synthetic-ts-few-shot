@@ -55,19 +55,38 @@ def avaliar_tstr_vs_trtr(
 
 def registrar_resultados_csv(caminho_csv: Path, registro: dict):
     """
-    Salva em results.csv.
+    Registra resultados e amplia o cabeçalho se novos campos forem adicionados.
     """
     caminho_csv.parent.mkdir(parents=True, exist_ok=True)
-    arquivo_existe = caminho_csv.exists()
-
     registro_com_data = {
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         **registro,
     }
 
+    campos_existentes = []
+    linhas_existentes = []
+    if caminho_csv.exists() and caminho_csv.stat().st_size > 0:
+        with open(caminho_csv, mode="r", newline="", encoding="utf-8") as f:
+            leitor = csv.DictReader(f)
+            campos_existentes = leitor.fieldnames or []
+            linhas_existentes = list(leitor)
+
+    fieldnames = list(dict.fromkeys([*campos_existentes, *registro_com_data.keys()]))
+    if campos_existentes and fieldnames != campos_existentes:
+        caminho_temporario = caminho_csv.with_suffix(caminho_csv.suffix + ".tmp")
+        try:
+            with open(caminho_temporario, mode="w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=fieldnames)
+                writer.writeheader()
+                writer.writerows(linhas_existentes)
+            caminho_temporario.replace(caminho_csv)
+        finally:
+            if caminho_temporario.exists():
+                caminho_temporario.unlink()
+
     with open(caminho_csv, mode="a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(registro_com_data.keys()))
-        if not arquivo_existe:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        if not campos_existentes:
             writer.writeheader()
         writer.writerow(registro_com_data)
 

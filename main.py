@@ -34,12 +34,12 @@ if __name__ == "__main__":
     TRAIN_PATH = BASE_DIR / config_dataset["train_path"]
     TEST_PATH = BASE_DIR / config_dataset["test_path"]
 
-    MODELO = "gemma3:4b"       # llama3.2:1b, qwen3.5:2b, gemma3:4b
+    MODELO = "llama3.2:1b"       # llama3.2:1b, qwen3.5:2b, gemma3:4b
     ESTRATEGIA = "dba"          # Opções: "random", "mean", "median", "dba"
     TEMPERATURA = 0.7
     SEED = 42
     MAX_TENTATIVAS = 3
-    QTD_SERIES_POR_CLASSE = 3
+    QTD_SERIES_POR_CLASSE = 2
     MODO_GERACAO = "1:1"  # Opções: "1:1" ou "1:N"
     TAMANHO_LOTE = 2      # Usado apenas no modo "1:N"
 
@@ -179,41 +179,53 @@ if __name__ == "__main__":
                     break
 
     tempo_total = time.perf_counter() - inicio_geracao
-
-    if not series_sinteticas:
-        raise RuntimeError("Nenhuma série válida foi gerada!")
-
-    # Salva todas as séries válidas no arquivo .ts final
-    salvar_arquivo_ts(
-        caminho_saida=OUTPUT_TS_PATH,
-        series=series_sinteticas,
-        nome_dataset=f"{NOME_DATASET}_SYNTHETIC",
-        comprimento=comprimento,
-        classes=classes,
+    series_solicitadas = sum(metas_por_classe.values())
+    series_validas = len(series_sinteticas)
+    series_falhas = series_solicitadas - series_validas
+    taxa_sucesso = (
+        series_validas / series_solicitadas * 100
+        if series_solicitadas > 0
+        else 0.0
     )
-
     classes_geradas = {
         serie.rsplit(":", maxsplit=1)[1]
         for serie in series_sinteticas
     }
     classes_sem_series = sorted(set(classes) - classes_geradas)
-    if classes_sem_series:
-        raise RuntimeError(
-            "Avaliação cancelada: nenhuma série válida foi gerada para a(s) "
-            f"classe(s) {', '.join(classes_sem_series)}. "
-            f"O conjunto parcial foi salvo em {OUTPUT_TS_PATH}."
+
+    if series_sinteticas:
+        salvar_arquivo_ts(
+            caminho_saida=OUTPUT_TS_PATH,
+            series=series_sinteticas,
+            nome_dataset=f"{NOME_DATASET}_SYNTHETIC",
+            comprimento=comprimento,
+            classes=classes,
         )
 
-    # Etapa 5: Avaliação científica TSTR vs. TRTR com MiniRocket
-    metricas = avaliar_tstr_vs_trtr(
-        caminho_train_real=TRAIN_PATH,
-        caminho_train_sintetico=OUTPUT_TS_PATH,
-        caminho_test_real=TEST_PATH,
-        n_kernels=500,
-        seed=SEED,
-    )
-
-    # taxa_sucesso = (len(series_sinteticas) / total_chamadas) * 100 if total_chamadas > 0 else 0.0
+    metricas = {
+        "acc_trtr": None,
+        "acc_tstr": None,
+        "diferenca_tstr_trtr": None,
+        "qtd_treino_real": len(y_train),
+        "qtd_treino_sintetico": series_validas,
+        "qtd_teste_real": None,
+    }
+    if not series_sinteticas:
+        status_execucao = "failed_no_valid_series"
+        status_avaliacao = "skipped_no_valid_series"
+    elif classes_sem_series:
+        status_execucao = "partial_missing_class"
+        status_avaliacao = "skipped_missing_class"
+    else:
+        metricas = avaliar_tstr_vs_trtr(
+            caminho_train_real=TRAIN_PATH,
+            caminho_train_sintetico=OUTPUT_TS_PATH,
+            caminho_test_real=TEST_PATH,
+            n_kernels=500,
+            seed=SEED,
+        )
+        status_execucao = "completed" if series_falhas == 0 else "partial"
+        status_avaliacao = "completed"
 
     registrar_resultados_csv(
         caminho_csv=METRICS_CSV_PATH,
@@ -221,12 +233,30 @@ if __name__ == "__main__":
             "dataset": NOME_DATASET,
             "modelo": MODELO,
             "estrategia": ESTRATEGIA,
+            "modo_geracao": MODO_GERACAO,
+            "tamanho_lote": TAMANHO_LOTE if MODO_GERACAO == "1:N" else 1,
             "temperatura": TEMPERATURA,
             "seed": SEED,
-            "series_validas": len(series_sinteticas),
+            "series_solicitadas": series_solicitadas,
+            "series_validas": series_validas,
+            "series_falhas": series_falhas,
+            "taxa_sucesso_pct": round(taxa_sucesso, 2),
             "total_chamadas_llm": total_chamadas,
-            # "taxa_sucesso_pct": round(taxa_sucesso, 2),
             "tempo_geracao_seg": round(tempo_total, 2),
+            "status_execucao": status_execucao,
+            "status_avaliacao": status_avaliacao,
             **metricas,
         },
     )
+
+    if not series_sinteticas:
+        raise RuntimeError(
+            "Nenhuma série válida foi gerada; o resultado da execução foi registrado."
+        )
+    if classes_sem_series:
+        raise RuntimeError(
+            "Avaliação cancelada: nenhuma série válida foi gerada para a(s) "
+            f"classe(s) {', '.join(classes_sem_series)}. "
+            f"O conjunto parcial e as métricas foram registrados em {OUTPUT_TS_PATH} "
+            f"e {METRICS_CSV_PATH}."
+        )
