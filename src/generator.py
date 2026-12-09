@@ -2,7 +2,9 @@ import re
 import time
 import numpy as np
 from pathlib import Path
+from collections.abc import Callable
 from src.ollama_client import chamar_ollama
+
 
 def validar_resposta(texto_resposta: str, comprimento: int, classe_alvo: str):
     primeira_linha = texto_resposta.strip().splitlines()[0] if texto_resposta.strip() else ""
@@ -16,6 +18,46 @@ def validar_resposta(texto_resposta: str, comprimento: int, classe_alvo: str):
 
     valores = np.round([float(n) for n in numeros], 4)
     return ",".join(f"{v:.4f}" for v in valores) + f":{classe_alvo}"
+
+
+def validar_resposta_lote(
+    texto_resposta: str,
+    comprimento: int,
+    classe_alvo: str,
+    quantidade_esperada: int,
+) -> list[str]:
+    """
+    Extrai até a quantidade esperada de séries válidas de uma resposta multilinha.
+    """
+    if quantidade_esperada < 1:
+        raise ValueError("quantidade_esperada must be at least 1.")
+
+    series_validas = []
+    for linha in texto_resposta.strip().splitlines():
+        partes = linha.strip().split(":")
+        if len(partes) != 2 or partes[1].strip() != classe_alvo:
+            continue
+
+        valores_texto = partes[0].split(",")
+        if len(valores_texto) != comprimento:
+            continue
+
+        try:
+            valores = np.asarray([float(valor.strip()) for valor in valores_texto])
+        except ValueError:
+            continue
+
+        if not np.all(np.isfinite(valores)):
+            continue
+
+        valores = np.round(valores, 4)
+        serie_validada = ",".join(f"{valor:.4f}" for valor in valores)
+        series_validas.append(f"{serie_validada}:{classe_alvo}")
+
+        if len(series_validas) == quantidade_esperada:
+            break
+
+    return series_validas
 
 
 def gerar_serie_com_retentativas(
@@ -63,6 +105,73 @@ def gerar_serie_com_retentativas(
 
     print(f"  [Falha] Não foi possível gerar série válida após {max_tentativas} tentativas.")
     return None, max_tentativas
+
+
+def gerar_lote_com_retentativas(
+    criar_prompt: Callable[[int], str],
+    classe_alvo: str,
+    modelo: str,
+    comprimento: int,
+    quantidade_series: int,
+    max_tentativas: int = 3,
+    temperatura: float = 0.7,
+) -> tuple[list[str], int]:
+    """
+    Gera um lote e repete chamadas apenas para completar séries que faltaram.
+    """
+    if quantidade_series < 1:
+        raise ValueError("quantidade_series must be at least 1.")
+    if max_tentativas < 1:
+        raise ValueError("max_tentativas must be at least 1.")
+
+    series_validas = []
+    chamadas = 0
+
+    for tentativa in range(1, max_tentativas + 1):
+        faltantes = quantidade_series - len(series_validas)
+        if faltantes == 0:
+            break
+
+        print(
+            f"  -> Tentativa {tentativa}/{max_tentativas}: "
+            f"solicitando {faltantes} série(s) da classe {classe_alvo}..."
+        )
+        inicio = time.perf_counter()
+        texto_bruto = chamar_ollama(
+            prompt=criar_prompt(faltantes),
+            classe_alvo=classe_alvo,
+            modelo=modelo,
+            comprimento=comprimento,
+            temperatura=temperatura,
+            quantidade_series=faltantes,
+        )
+        tempo_gasto = time.perf_counter() - inicio
+        chamadas += 1
+
+        novas_series = validar_resposta_lote(
+            texto_bruto,
+            comprimento,
+            classe_alvo,
+            faltantes,
+        )
+        series_validas.extend(novas_series)
+
+        print(
+            f"  -> {len(novas_series)} série(s) válida(s) nesta chamada "
+            f"(Tempo: {tempo_gasto:.2f}s)."
+        )
+        if not novas_series:
+            print("  [Aviso] Nenhuma série válida retornada nesta tentativa.")
+
+    if len(series_validas) == quantidade_series:
+        print(f"  [OK] Lote completo: {len(series_validas)} série(s).")
+    else:
+        print(
+            f"  [Aviso] Lote incompleto: {len(series_validas)}/{quantidade_series} "
+            "séries válidas."
+        )
+
+    return series_validas, chamadas
 
 
 def salvar_arquivo_ts(
