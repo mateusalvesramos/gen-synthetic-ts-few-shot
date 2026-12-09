@@ -8,7 +8,7 @@ def chamar_ollama(
     temperatura: float = 0.7,
 ) -> str:
 
-    num_predict = comprimento * 10
+    num_predict = comprimento * 13
     num_ctx = max(4096, num_predict * 2 + 512)
 
     resposta = ollama.chat(
@@ -27,11 +27,13 @@ def chamar_ollama(
                 "content": prompt,
             },
         ],
+        think=False,
         options={
-            # "temperature": temperatura,
+            "temperature": temperatura,
             "num_ctx": num_ctx,        # Janela de contexto total (entrada + saída)
             "num_predict": num_predict,  # Qntde tokens saída
-            # "stop": ["\n"],
+            # "repeat_penalty": 1.15,
+            "stop": ["\n"],
         },
     )
     return resposta["message"]["content"].strip()

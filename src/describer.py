@@ -19,6 +19,7 @@ def analisar_segmento(segmento: np.ndarray, media_global: float, std_global: flo
 
     # 2. Tendência: inclinação da reta ajustada (slope), normalizada pelo std global
     x = np.arange(comprimento_seg)
+    # Criando um polinômio de grau 1 (reta) para ajustar o segmento (metodo dos minimos quadrados)
     slope = float(np.polyfit(x, segmento, deg=1)[0])
     # Normalização: variação total estimada no segmento dividida pelo desvio global
     variacao_normalizada = (slope * comprimento_seg) / (std_global + 1e-8)
