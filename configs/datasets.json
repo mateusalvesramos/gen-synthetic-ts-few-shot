@@ -1,0 +1,38 @@
+{
+  "ACSF1": {
+    "train_path": "data/ACSF1/ACSF1_TRAIN.ts",
+    "test_path": "data/ACSF1/ACSF1_TEST.ts",
+    "description": "Power consumption time series from household appliances. The classes represent different appliance categories."
+  },
+  "ArrowHead": {
+    "train_path": "data/arrowhead/ArrowHead_TRAIN.ts",
+    "test_path": "data/arrowhead/ArrowHead_TEST.ts",
+    "description": "Time series derived from arrowhead outlines. The classes represent projectile point shapes."
+  },
+  "Car": {
+    "train_path": "data/car/Car_TRAIN.ts",
+    "test_path": "data/car/Car_TEST.ts",
+    "description": "A univariate time-series classification dataset. The bundled local metadata does not provide further dataset details."
+  },
+  "Earthquakes": {
+    "train_path": "data/earthquakes/Earthquakes_TRAIN.ts",
+    "test_path": "data/earthquakes/Earthquakes_TEST.ts",
+    "description": "Hourly readings from a Northern California earthquake dataset, used to classify whether a major earthquake event is associated with the readings."
+  },
+  "GunPoint": {
+    "train_path": "data/gunpoint/GunPoint_TRAIN.ts",
+    "test_path": "data/gunpoint/GunPoint_TEST.ts",
+    "description": "The time series represent the x-axis coordinates based on the centroid of the right hand of an actor and an actress, either drawing a gun or simply pointing with a finger, extracted from videos.",
+    "class_names": "1 (Gun-Draw) and 2 (Point)"
+  },
+  "Phoneme": {
+    "train_path": "data/phoneme/Phoneme_TRAIN.ts",
+    "test_path": "data/phoneme/Phoneme_TEST.ts",
+    "description": "Time series extracted from segmented audio recordings of spoken phonemes."
+  },
+  "StarLightCurves": {
+    "train_path": "data/StarLightCurves/StarLightCurves_TRAIN.ts",
+    "test_path": "data/StarLightCurves/StarLightCurves_TEST.ts",
+    "description": "Astronomical time series representing the brightness of celestial objects over time."
+  }
+}

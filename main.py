@@ -1,3 +1,4 @@
+import json
 import time
 import numpy as np
 from pathlib import Path
@@ -8,17 +9,30 @@ from src.prompt_builder import montar_prompt
 from src.generator import gerar_serie_com_retentativas, salvar_arquivo_ts
 from src.evaluation import avaliar_tstr_vs_trtr, registrar_resultados_csv
 
-# Caminhos do projeto
 BASE_DIR = Path(__file__).resolve().parent
-TRAIN_PATH = BASE_DIR / "data" / "gunpoint" / "GunPoint_TRAIN.ts"
-TEST_PATH = BASE_DIR / "data" / "gunpoint" / "GunPoint_TEST.ts"
-OUTPUT_TS_PATH = BASE_DIR / "outputs" / "synthetic" / "GunPoint_SYNTHETIC.ts"
+DATASETS_CONFIG_PATH = BASE_DIR / "configs" / "datasets.json"
 METRICS_CSV_PATH = BASE_DIR / "outputs" / "metrics" / "results.csv"
 
 
 if __name__ == "__main__":
     # Configurações do experimento
     NOME_DATASET = "GunPoint"
+    with open(DATASETS_CONFIG_PATH, encoding="utf-8") as arquivo:
+        datasets = json.load(arquivo)
+
+    if NOME_DATASET not in datasets:
+        raise ValueError(
+            f"Dataset '{NOME_DATASET}' não encontrado em {DATASETS_CONFIG_PATH}. "
+            f"Datasets disponíveis: {', '.join(datasets)}"
+        )
+
+    config_dataset = datasets[NOME_DATASET]
+    TRAIN_PATH = BASE_DIR / config_dataset["train_path"]
+    TEST_PATH = BASE_DIR / config_dataset["test_path"]
+    OUTPUT_TS_PATH = (
+        BASE_DIR / "outputs" / "synthetic" / f"{NOME_DATASET}_SYNTHETIC.ts"
+    )
+
     MODELO = "gemma3:4b"       # llama3.2:1b, qwen3.5:2b, gemma3:4b
     ESTRATEGIA = "dba"          # Opções: "random", "mean", "median", "dba"
     TEMPERATURA = 0.7
@@ -26,18 +40,20 @@ if __name__ == "__main__":
     MAX_TENTATIVAS = 3
     QTD_SERIES_POR_CLASSE = 3
 
-    info_gunpoint = {
-        "description": "The time series represent the x-axis coordinates based on the centroid of the right hand of an actor and an actress, either drawing a gun or simply pointing with a finger, extracted from videos.",
-        "num_classes": 2,
-        "class_names": "1 (Gun-Draw) and 2 (Point)",
-        "class_distribution": "24 class 1, 26 class 2",
-    }
-
     X_train, y_train = carregar_dataset(str(TRAIN_PATH))
     comprimento = X_train.shape[2]
 
     classes_unicas, contagens_reais = np.unique(y_train, return_counts=True)
     classes = [str(c) for c in classes_unicas]
+    info_dataset = {
+        "description": config_dataset["description"],
+        "num_classes": len(classes),
+        "class_names": config_dataset.get("class_names", ", ".join(classes)),
+        "class_distribution": ", ".join(
+            f"{int(count)} class {label}"
+            for label, count in zip(classes, contagens_reais)
+        ),
+    }
 
     if QTD_SERIES_POR_CLASSE is not None:
         metas_por_classe = {cls: QTD_SERIES_POR_CLASSE for cls in classes}
@@ -74,7 +90,7 @@ if __name__ == "__main__":
 
             prompt = montar_prompt(
                 amostras=amostras_atual,
-                info_dataset=info_gunpoint,
+                info_dataset=info_dataset,
                 estrategia=ESTRATEGIA,
                 classe_alvo=classe_alvo,
                 comprimento=comprimento,
