@@ -112,6 +112,8 @@ def gerar_serie_json_com_retentativas(
 
         tempo_gasto = time.perf_counter() - inicio
 
+        print(f"\n\n{texto_bruto}\n\n")
+
         serie_validada = validar_resposta_json(
             texto_bruto,
             comprimento,
@@ -120,6 +122,7 @@ def gerar_serie_json_com_retentativas(
 
         if serie_validada is not None:
             print(f"  [OK] Série válida obtida na tentativa {tentativa}! (Tempo: {tempo_gasto:.2f}s)")
+            print(f"  -> Série sintética no formato .ts:\n  {serie_validada}")
             return serie_validada, tentativa
 
         print(

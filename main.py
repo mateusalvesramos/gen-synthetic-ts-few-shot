@@ -147,7 +147,7 @@ if __name__ == "__main__":
                 total_chamadas += tentativas
                 if serie_gerada is not None:
                     series_sinteticas.append(serie_gerada)
-        else:
+        else: # Caso de modo de geração 1:N
             print(
                 f"\n[Solicitando {qtd_alvo} séries em uma resposta "
                 f"para a classe {classe_alvo}]"
