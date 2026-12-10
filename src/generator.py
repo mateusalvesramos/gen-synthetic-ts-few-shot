@@ -7,54 +7,54 @@ from collections.abc import Callable
 from src.ollama_client import chamar_ollama
 
 
-def validar_resposta_json(
+def validar_resposta(
     texto_resposta: str,
     comprimento: int,
-) -> tuple[list[float] | None, str | None]:
-    try:
-        resposta = json.loads(texto_resposta)
-    except json.JSONDecodeError as erro:
-        return None, f"JSON inválido: {erro.msg}."
+    classe_alvo: str,
+    formato: str = "ts",
+) -> str | None:
+    if formato not in {"ts", "json"}:
+        raise ValueError("formato deve ser 'ts' ou 'json'.")
 
-    if not isinstance(resposta, dict) or set(resposta) != {"values"}:
-        return None, 'A resposta deve ser um objeto JSON com apenas a propriedade "values".'
+    if formato == "json":
+        try:
+            resposta = json.loads(texto_resposta)
+        except json.JSONDecodeError:
+            return None
 
-    valores = resposta["values"]
-    if not isinstance(valores, list):
-        return None, '"values" deve ser um array.'
-    if len(valores) != comprimento:
-        return None, (
-            f'"values" contém {len(valores)} números; eram esperados {comprimento}.'
-        )
-    if any(
-        isinstance(valor, bool) or not isinstance(valor, (int, float))
-        for valor in valores
-    ):
-        return None, '"values" deve conter apenas números.'
+        if not isinstance(resposta, dict) or set(resposta) != {"values"}:
+            return None
+
+        valores = resposta["values"]
+        if (
+            not isinstance(valores, list)
+            or len(valores) != comprimento
+            or any(
+                isinstance(valor, bool) or not isinstance(valor, (int, float))
+                for valor in valores
+            )
+        ):
+            return None
+    else:
+        texto = texto_resposta.strip()
+        primeira_linha = texto.splitlines()[0] if texto else ""
+        parte_numerica = primeira_linha.split(":")[0]
+        numeros = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", parte_numerica)
+        if len(numeros) != comprimento:
+            return None
+        valores = numeros
 
     try:
         valores = [float(valor) for valor in valores]
     except (OverflowError, ValueError):
-        return None, '"values" contém um número fora do intervalo suportado.'
-
-    if not np.all(np.isfinite(valores)):
-        return None, '"values" contém valores não finitos.'
-
-    return valores, None
-
-
-def validar_resposta(texto_resposta: str, comprimento: int, classe_alvo: str):
-    primeira_linha = texto_resposta.strip().splitlines()[0] if texto_resposta.strip() else ""
-    parte_numerica = primeira_linha.split(":")[0]
-
-    # Captura inteiros e decimais (positivos ou negativos)
-    numeros = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", parte_numerica)
-
-    if len(numeros) != comprimento:
         return None
 
-    valores = np.round([float(n) for n in numeros], 4)
-    return ",".join(f"{v:.4f}" for v in valores) + f":{classe_alvo}"
+    if not np.all(np.isfinite(valores)):
+        return None
+
+    valores = np.round(valores, 4)
+    valores_formatados = ",".join(f"{valor:.4f}" for valor in valores)
+    return f"{valores_formatados}:{classe_alvo}"
 
 
 def validar_resposta_lote(

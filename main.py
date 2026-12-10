@@ -11,7 +11,7 @@ from src.generator import (
     gerar_lote_com_retentativas,
     gerar_serie_com_retentativas,
     salvar_arquivo_ts,
-    validar_resposta_json,
+    validar_resposta,
 )
 from src.evaluation import avaliar_tstr_vs_trtr, registrar_resultados_csv
 from src.ollama_client import chamar_ollama
@@ -28,7 +28,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--test-json-format",
         action="store_true",
-        help="testa a resposta JSON estruturada 1:1 e não gera arquivo .ts",
+        help="testa a resposta JSON estruturada 1:1 e grava o resultado em .ts",
     )
     argumentos = parser.parse_args()
 
@@ -109,6 +109,8 @@ if __name__ == "__main__":
             "additionalProperties": False,
         }
 
+        series_json_ts = []
+        classes_invalidas = []
         for classe_alvo in classes:
             prompt = montar_prompt(
                 amostras=amostras,
@@ -127,14 +129,45 @@ if __name__ == "__main__":
                 temperatura=TEMPERATURA,
                 schema_json=schema_json,
             )
-            valores, erro = validar_resposta_json(resposta, comprimento)
 
             print(f"\n--- Resposta JSON da classe '{classe_alvo}' ---")
             print(resposta)
-            if erro:
-                print(f"[INVÁLIDA] {erro}")
-            else:
-                print(f"[VÁLIDA] Recebidos {len(valores)} valores numéricos.")
+            serie_ts = validar_resposta(
+                resposta,
+                comprimento,
+                classe_alvo,
+                formato="json",
+            )
+            if serie_ts is None:
+                print(
+                    "[INVÁLIDA] Esperado um objeto JSON com 'values' contendo "
+                    f"exatamente {comprimento} números finitos."
+                )
+                classes_invalidas.append(classe_alvo)
+                continue
+
+            print("[VÁLIDA] JSON convertido para uma linha .ts.")
+            series_json_ts.append(serie_ts)
+
+        if classes_invalidas:
+            raise RuntimeError(
+                "Arquivo .ts não foi criado porque houve respostas JSON inválidas "
+                f"para as classes: {', '.join(classes_invalidas)}."
+            )
+
+        caminho_json_ts = (
+            BASE_DIR
+            / "outputs"
+            / "synthetic"
+            / f"{NOME_DATASET}_1to1_JSON_SYNTHETIC.ts"
+        )
+        salvar_arquivo_ts(
+            caminho_saida=caminho_json_ts,
+            series=series_json_ts,
+            nome_dataset=f"{NOME_DATASET}_JSON_SYNTHETIC",
+            comprimento=comprimento,
+            classes=classes,
+        )
 
         raise SystemExit(0)
 
