@@ -1,9 +1,46 @@
+import json
 import re
 import time
 import numpy as np
 from pathlib import Path
 from collections.abc import Callable
 from src.ollama_client import chamar_ollama
+
+
+def validar_resposta_json(
+    texto_resposta: str,
+    comprimento: int,
+) -> tuple[list[float] | None, str | None]:
+    try:
+        resposta = json.loads(texto_resposta)
+    except json.JSONDecodeError as erro:
+        return None, f"JSON inválido: {erro.msg}."
+
+    if not isinstance(resposta, dict) or set(resposta) != {"values"}:
+        return None, 'A resposta deve ser um objeto JSON com apenas a propriedade "values".'
+
+    valores = resposta["values"]
+    if not isinstance(valores, list):
+        return None, '"values" deve ser um array.'
+    if len(valores) != comprimento:
+        return None, (
+            f'"values" contém {len(valores)} números; eram esperados {comprimento}.'
+        )
+    if any(
+        isinstance(valor, bool) or not isinstance(valor, (int, float))
+        for valor in valores
+    ):
+        return None, '"values" deve conter apenas números.'
+
+    try:
+        valores = [float(valor) for valor in valores]
+    except (OverflowError, ValueError):
+        return None, '"values" contém um número fora do intervalo suportado.'
+
+    if not np.all(np.isfinite(valores)):
+        return None, '"values" contém valores não finitos.'
+
+    return valores, None
 
 
 def validar_resposta(texto_resposta: str, comprimento: int, classe_alvo: str):

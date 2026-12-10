@@ -14,17 +14,34 @@ def montar_prompt(
     comprimento: int,
     descricao_comportamental: str | None = None,
     quantidade_series: int = 1,
+    formato_saida: str = "ts",
 ) -> str:
     if quantidade_series < 1:
         raise ValueError("quantidade_series precisa ser pelo menos 1.")
+    if formato_saida not in {"ts", "json"}:
+        raise ValueError("formato_saida deve ser 'ts' ou 'json'.")
+    if formato_saida == "json" and quantidade_series != 1:
+        raise ValueError("O formato JSON está disponível apenas para geração 1:1.")
 
     serie_alvo = amostras[classe_alvo][estrategia]
-    linha_exemplo = serie_para_ts(serie_alvo, classe_alvo)
+    if formato_saida == "json":
+        valores_exemplo = ",".join(f"{valor:.4f}" for valor in serie_alvo)
+        linha_exemplo = f'{{"values": [{valores_exemplo}]}}'
+    else:
+        linha_exemplo = serie_para_ts(serie_alvo, classe_alvo)
 
     desc = descricao_comportamental or info_dataset.get("classes_description")
     bloco_comportamento = f"Behavioral description of class \"{classe_alvo}\":\n{desc}\n" if desc else ""
 
-    if quantidade_series == 1:
+    if formato_saida == "json":
+        instrucao_geracao = (
+            f'Generate ONE new, diverse synthetic time series for class "{classe_alvo}" '
+            "following the behavior described above.\n"
+            f'Return ONLY a JSON object with one property named "values", containing '
+            f'exactly {comprimento} comma-separated numeric values. Do not include the '
+            "class label, explanations, or markdown."
+        )
+    elif quantidade_series == 1:
         instrucao_geracao = (
             f'Generate ONE new, diverse synthetic time series for class "{classe_alvo}" '
             "following the behavior described above.\n"
