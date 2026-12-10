@@ -1,48 +1,35 @@
 import json
-import re
 import time
 import numpy as np
 from pathlib import Path
 from collections.abc import Callable
+from typing import Any
 from src.ollama_client import chamar_ollama
 
 
-def validar_resposta(
+def validar_resposta_json(
     texto_resposta: str,
     comprimento: int,
     classe_alvo: str,
-    formato: str = "ts",
 ) -> str | None:
-    if formato not in {"ts", "json"}:
-        raise ValueError("formato deve ser 'ts' ou 'json'.")
+    try:
+        resposta = json.loads(texto_resposta)
+    except json.JSONDecodeError:
+        return None
 
-    if formato == "json":
-        try:
-            resposta = json.loads(texto_resposta)
-        except json.JSONDecodeError:
-            return None
+    if not isinstance(resposta, dict) or set(resposta) != {"values"}:
+        return None
 
-        if not isinstance(resposta, dict) or set(resposta) != {"values"}:
-            return None
-
-        valores = resposta["values"]
-        if (
-            not isinstance(valores, list)
-            or len(valores) != comprimento
-            or any(
-                isinstance(valor, bool) or not isinstance(valor, (int, float))
-                for valor in valores
-            )
-        ):
-            return None
-    else:
-        texto = texto_resposta.strip()
-        primeira_linha = texto.splitlines()[0] if texto else ""
-        parte_numerica = primeira_linha.split(":")[0]
-        numeros = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", parte_numerica)
-        if len(numeros) != comprimento:
-            return None
-        valores = numeros
+    valores = resposta["values"]
+    if (
+        not isinstance(valores, list)
+        or len(valores) != comprimento
+        or any(
+            isinstance(valor, bool) or not isinstance(valor, (int, float))
+            for valor in valores
+        )
+    ):
+        return None
 
     try:
         valores = [float(valor) for valor in valores]
@@ -97,11 +84,12 @@ def validar_resposta_lote(
     return series_validas
 
 
-def gerar_serie_com_retentativas(
+def gerar_serie_json_com_retentativas(
     prompt: str,
     classe_alvo: str,
     modelo: str,
     comprimento: int,
+    schema_json: dict[str, Any],
     max_tentativas: int = 3,
     temperatura: float = 0.7,
 ):
@@ -119,26 +107,27 @@ def gerar_serie_com_retentativas(
             modelo=modelo,
             comprimento=comprimento,
             temperatura=temperatura,
+            schema_json=schema_json,
         )
 
         tempo_gasto = time.perf_counter() - inicio
 
-        serie_validada = validar_resposta(texto_bruto, comprimento, classe_alvo)
+        serie_validada = validar_resposta_json(
+            texto_bruto,
+            comprimento,
+            classe_alvo,
+        )
 
         if serie_validada is not None:
             print(f"  [OK] Série válida obtida na tentativa {tentativa}! (Tempo: {tempo_gasto:.2f}s)")
             return serie_validada, tentativa
 
-        # Diagnóstico detalhado em caso de erro
-        primeira_linha = texto_bruto.strip().splitlines()[0] if texto_bruto.strip() else ""
-        numeros_encontrados = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", primeira_linha.split(":")[0])
-
-        print(f"\n  [Aviso] Tentativa {tentativa} gerou formato/comprimento inválido! (Tempo: {tempo_gasto:.2f}s)")
-        print(f"  -> Quantidade de números encontrados: {len(numeros_encontrados)} (esperado: {comprimento})")
-        print("  -> Resposta bruta do modelo:")
-        print("  " + "-" * 50)
-        print(f"  {texto_bruto}")
-        print("  " + "-" * 50 + "\n")
+        print(
+            f"\n  [Aviso] Tentativa {tentativa} retornou JSON inválido "
+            f"ou com comprimento diferente de {comprimento} "
+            f"(Tempo: {tempo_gasto:.2f}s)."
+        )
+        print(f"  -> Resposta bruta do modelo:\n  {texto_bruto}\n")
 
     print(f"  [Falha] Não foi possível gerar série válida após {max_tentativas} tentativas.")
     return None, max_tentativas

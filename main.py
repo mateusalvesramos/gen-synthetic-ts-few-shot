@@ -1,4 +1,3 @@
-import argparse
 import json
 import time
 import numpy as np
@@ -9,12 +8,10 @@ from src.describer import gerar_descricoes_dataset
 from src.prompt_builder import montar_prompt
 from src.generator import (
     gerar_lote_com_retentativas,
-    gerar_serie_com_retentativas,
+    gerar_serie_json_com_retentativas,
     salvar_arquivo_ts,
-    validar_resposta,
 )
 from src.evaluation import avaliar_tstr_vs_trtr, registrar_resultados_csv
-from src.ollama_client import chamar_ollama
 
 BASE_DIR = Path(__file__).resolve().parent
 DATASETS_CONFIG_PATH = BASE_DIR / "configs" / "datasets.json"
@@ -22,16 +19,6 @@ METRICS_CSV_PATH = BASE_DIR / "outputs" / "metrics" / "results.csv"
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Geração de séries temporais sintéticas."
-    )
-    parser.add_argument(
-        "--test-json-format",
-        action="store_true",
-        help="testa a resposta JSON estruturada 1:1 e grava o resultado em .ts",
-    )
-    argumentos = parser.parse_args()
-
     # Configurações do experimento
     NOME_DATASET = "GunPoint"
     with open(DATASETS_CONFIG_PATH, encoding="utf-8") as arquivo:
@@ -79,6 +66,7 @@ if __name__ == "__main__":
         ),
     }
 
+    # Caso a quantidade de séries por classe não seja especificada, usa a proporção do dataset de treino.
     if QTD_SERIES_POR_CLASSE is not None:
         metas_por_classe = {cls: QTD_SERIES_POR_CLASSE for cls in classes}
     else:
@@ -94,7 +82,8 @@ if __name__ == "__main__":
         print(f"Classe '{cls}': {descricoes_classes[cls]}")
     print("-" * 42)
 
-    if argumentos.test_json_format:
+    schema_json = None
+    if MODO_GERACAO == "1:1":
         schema_json = {
             "type": "object",
             "properties": {
@@ -108,68 +97,6 @@ if __name__ == "__main__":
             "required": ["values"],
             "additionalProperties": False,
         }
-
-        series_json_ts = []
-        classes_invalidas = []
-        for classe_alvo in classes:
-            prompt = montar_prompt(
-                amostras=amostras,
-                info_dataset=info_dataset,
-                estrategia=ESTRATEGIA,
-                classe_alvo=classe_alvo,
-                comprimento=comprimento,
-                descricao_comportamental=descricoes_classes[classe_alvo],
-                formato_saida="json",
-            )
-            resposta = chamar_ollama(
-                prompt=prompt,
-                classe_alvo=classe_alvo,
-                modelo=MODELO,
-                comprimento=comprimento,
-                temperatura=TEMPERATURA,
-                schema_json=schema_json,
-            )
-
-            print(f"\n--- Resposta JSON da classe '{classe_alvo}' ---")
-            print(resposta)
-            serie_ts = validar_resposta(
-                resposta,
-                comprimento,
-                classe_alvo,
-                formato="json",
-            )
-            if serie_ts is None:
-                print(
-                    "[INVÁLIDA] Esperado um objeto JSON com 'values' contendo "
-                    f"exatamente {comprimento} números finitos."
-                )
-                classes_invalidas.append(classe_alvo)
-                continue
-
-            print("[VÁLIDA] JSON convertido para uma linha .ts.")
-            series_json_ts.append(serie_ts)
-
-        if classes_invalidas:
-            raise RuntimeError(
-                "Arquivo .ts não foi criado porque houve respostas JSON inválidas "
-                f"para as classes: {', '.join(classes_invalidas)}."
-            )
-
-        caminho_json_ts = (
-            BASE_DIR
-            / "outputs"
-            / "synthetic"
-            / f"{NOME_DATASET}_1to1_JSON_SYNTHETIC.ts"
-        )
-        salvar_arquivo_ts(
-            caminho_saida=caminho_json_ts,
-            series=series_json_ts,
-            nome_dataset=f"{NOME_DATASET}_JSON_SYNTHETIC",
-            comprimento=comprimento,
-            classes=classes,
-        )
-
-        raise SystemExit(0)
 
     # Gera cada classe em chamadas individuais ou em lotes, conforme a configuração.
     series_sinteticas = []
@@ -203,15 +130,17 @@ if __name__ == "__main__":
                     classe_alvo=classe_alvo,
                     comprimento=comprimento,
                     descricao_comportamental=descricoes_classes[classe_alvo],
+                    formato_saida="json",
                 )
 
                 print(f"\n\n{prompt}\n\n")
 
-                serie_gerada, tentativas = gerar_serie_com_retentativas(
+                serie_gerada, tentativas = gerar_serie_json_com_retentativas(
                     prompt=prompt,
                     classe_alvo=classe_alvo,
                     modelo=MODELO,
                     comprimento=comprimento,
+                    schema_json=schema_json,
                     max_tentativas=MAX_TENTATIVAS,
                     temperatura=TEMPERATURA,
                 )
@@ -243,8 +172,6 @@ if __name__ == "__main__":
                     descricao_comportamental=descricoes_classes[classe_alvo],
                     quantidade_series=quantidade_series,
                 )
-
-                print()
 
             series_classe, chamadas = gerar_lote_com_retentativas(
                 criar_prompt=criar_prompt,
